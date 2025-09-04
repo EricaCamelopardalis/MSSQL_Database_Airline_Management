@@ -1,0 +1,620 @@
+---
+title: "Untitled"
+author: "Clara Smith"
+date: "2025-04-10"
+output: ''
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(tidyverse)
+```
+
+This .rmd file is extremely messy and unstructured. I purposely did not organize this file, because the truth is that my exploration consisted of a lot of sketching and running cells on the fly to identify relationships. 
+
+If you want the explicit code that determined that (FlightDate, CRSDepTime, and TailNumber) is the most succinct candidate key, you want the code block where check_combinations is defined. That, and the four and three df blocks below that is the methodology. Be prepared for 10 - 20 minutes of crunch time, however. These cells take a while to run. 
+
+Everything else is a set of examples of the kinds of column comparisons I did. I do not have every last function and call I did saved here. But I hope that by reading this .rmd, you can get some idea of what I tried to do. 
+
+I am sure there is a much more professional way to normalize. You be the judge, Dr. May. 
+
+
+```{r}
+setwd("/Users/clarasmith/Documents/Spring 2025/Data Management and Database/Datasets/")
+
+# ANOTHER disclaimer: this uses a version of the dataset that is basically the 
+# Deliverable_3_Airline_Preprocessing (i.e. I don't exactly remember what makes it unique, but it's similar enough)
+# without the code chunk that begins with "# Reorder the dataframe such that rows are listed in chronological order."
+# I can give you this csv if you are dying for it. But I don't think it's necessary to convey my methodology.
+
+airline <- read.csv("/Users/clarasmith/Documents/Spring 2025/Data Management and Database/Datasets/airline_1_million_this_one.csv")
+
+# Filter away the Flights column, and standardize all city names.
+airline_1nf <- airline %>% select(-Flights) %>%
+  mutate(OriginCityName = gsub(", [A-Za-z]{2}$", "", OriginCityName)) %>%
+  mutate(DestCityName = gsub(", [A-Za-z]{2}$", "", DestCityName)) 
+
+airline_1nf
+```
+
+
+
+```{r}
+# Attempting to find composite keys
+airline_1nf %>% 
+  count(FlightDate, Tail_Number) %>% 
+  filter(n>1)
+
+# Print columnnames
+print(colnames(airline_1nf))
+```
+```{r}
+combinations <- list(
+  c("Year", "OriginCityName", "Tail_Number"),
+  c("Year", "OriginCityName", "Flight_Number_Reporting_Airline"),
+  c("Year", "OriginCityName", "CRSDepTime"),
+  c("Year", "OriginCityName", "DepDelay"),
+  c("Year", "OriginCityName", "DepTime"),
+  c("Year", "DestCityName", "Tail_Number"),
+  c("Year", "DestCityName", "Flight_Number_Reporting_Airline"),
+  c("Year", "DestCityName", "ArrDelay"),
+  c("Year", "Quarter", "Tail_Number"),
+  c("Year", "OriginCityName", "Distance")
+)
+
+# Iterate through combinations and check uniqueness
+results <- lapply(combinations, function(cols) {
+  airline_1nf %>%
+    count(!!!syms(cols)) %>%
+    filter(n > 1)
+})
+
+# Display results
+results
+```
+```{r}
+# List of column names
+columns <- c("Year", "OriginCityName", "Tail_Number", "Flight_Number_Reporting_Airline", 
+             "CRSDepTime", "DepDelay", "DepTime", "DestCityName", "Quarter", "FlightDate", "Distance", "DayofMonth")
+
+# Generate all combinations of 4 columns
+combinations <- combn(columns, 4, simplify = FALSE)
+
+# Function to check each combination for uniqueness
+check_combinations <- function(comb) {
+  airline_1nf %>%
+    count(!!!syms(comb)) %>%
+    filter(n > 1)
+}
+
+# Apply the function to each combination
+results <- lapply(combinations, check_combinations)
+
+# View results
+results
+```
+
+```{r}
+airline_1nf %>% filter(Tail_Number == "-N141M" &
+                         Flight_Number_Reporting_Airline == 5240 &
+                         DepTime == 950 &
+                         Quarter == 2)
+```
+```{r}
+# THE MOST IMPORTANT CODE BLOCK
+columns <- c("Year", "OriginCityName", "Tail_Number", "Flight_Number_Reporting_Airline", 
+             "CRSDepTime", "DepDelay", "DepTime", "DestCityName", "Quarter", "FlightDate", "Distance", "DayofMonth")
+
+# Generate all combinations of 5 columns
+combinations <- combn(columns, 5, simplify = FALSE)
+
+# Function to check each combination for uniqueness
+check_combinations <- function(comb) {
+  airline_1nf %>%
+    count(!!!syms(comb)) %>%
+    filter(n > 1)
+}
+
+# Apply the function to each combination
+results_five_combinations <- lapply(combinations, check_combinations)
+
+# View results
+results_five_combinations
+```
+
+```{r}
+empty_five_combination_dfs <- list()
+
+# Loop through each dataframe in the results_five_combinations list
+for (i in seq_along(results_five_combinations)) {
+  # Get the current dataframe
+  current_df <- results_five_combinations[[i]]
+  
+  # Check if the dataframe has zero rows
+  if (nrow(current_df) == 0) {
+    # Print information about the empty dataframe
+    cat("Dataframe at index", i, "has zero rows.\n")
+    print(current_df)  # Print the empty dataframe (it will be empty)
+    cat("\n")  # Add a newline for readability
+    
+    # Append the empty dataframe to the list
+    empty_five_combination_dfs[[length(empty_five_combination_dfs) + 1]] <- current_df
+  }
+}
+```
+
+```{r}
+for (i in seq_along(empty_five_combination_dfs)) {
+  cat("Dataframe at index", i, "has the following columns:\n")
+  print(colnames(empty_five_combination_dfs[[i]]))
+  cat("\n")  # Add a newline for readability
+}
+
+
+colnames(empty_five_combination_dfs[[3]])
+```
+
+
+```{r}
+empty_four_combination_dfs <- list()
+
+# Loop through each dataframe in the results_five_combinations list
+for (i in seq_along(results)) {
+  # Get the current dataframe
+  current_df <- results[[i]]
+  
+  # Check if the dataframe has zero rows
+  if (nrow(current_df) == 0) {
+    # Print information about the empty dataframe
+    cat("Dataframe at index", i, "has zero rows.\n")
+    print(current_df)  # Print the empty dataframe (it will be empty)
+    cat("\n")  # Add a newline for readability
+    
+    # Append the empty dataframe to the list
+    empty_four_combination_dfs[[length(empty_four_combination_dfs) + 1]] <- current_df
+  }
+}
+```
+
+```{r}
+for (i in seq_along(empty_four_combination_dfs)) {
+  cat("Dataframe at index", i, "has the following columns:\n")
+  print(colnames(empty_four_combination_dfs[[i]]))
+  cat("\n")  # Add a newline for readability
+}
+
+
+# colnames(empty_four_combination_dfs[[3]])
+```
+```{r}
+airline_1nf %>% filter(Flight_Number_Reporting_Airline == 671 &
+                         DepTime == 1202 &
+                         FlightDate == "2009-05-28" &
+                         Distance == 1066)
+```
+```{r}
+# List of column names
+columns <- c("Year", "OriginCityName", "Tail_Number", "Flight_Number_Reporting_Airline", 
+             "CRSDepTime", "DepDelay", "DepTime", "DestCityName", "Quarter", "FlightDate", "Distance", "DayofMonth", "IATA_CODE_Reporting_Airline")
+
+# Generate all combinations of 3 columns
+combinations <- combn(columns, 3, simplify = FALSE)
+
+# Function to check each combination for uniqueness
+check_combinations <- function(comb) {
+  airline_1nf %>%
+    count(!!!syms(comb)) %>%
+    filter(n > 1)
+}
+
+# Apply the function to each combination
+results_three_combinations <- lapply(combinations, check_combinations)
+
+# View results
+results_three_combinations 
+```
+
+```{r}
+empty_three_combination_dfs <- list()
+
+# Loop through each dataframe in the results_five_combinations list
+for (i in seq_along(results_three_combinations)) {
+  # Get the current dataframe
+  current_df <- results_three_combinations[[i]]
+  
+  # Check if the dataframe has zero rows
+  if (nrow(current_df) == 0) {
+    # Print information about the empty dataframe
+    cat("Dataframe at index", i, "has zero rows.\n")
+    print(current_df)  # Print the empty dataframe (it will be empty)
+    cat("\n")  # Add a newline for readability
+    
+    # Append the empty dataframe to the list
+    empty_three_combination_dfs[[length(empty_three_combination_dfs) + 1]] <- current_df
+  }
+}
+```
+```{r}
+for (i in seq_along(empty_three_combination_dfs)) {
+  cat("Dataframe at index", i, "has the following columns:\n")
+  print(colnames(empty_three_combination_dfs[[i]]))
+  cat("\n")  # Add a newline for readability
+}
+```
+```{r}
+airline_1nf %>%
+  count(Tail_Number, CRSDepTime, FlightDate) %>%
+  filter(n > 1)
+
+airline_1nf %>%
+  count(CRSDepTime, FlightDate) %>%
+  filter (n > 1)
+```
+
+```{r}
+airline_1nf %>%
+  group_by(Tail_Number) %>%
+  summarize(num_airlines = n_distinct(DistanceGroup)) %>%
+  filter(num_airlines > 1)
+
+# Check dependency on FlightDate
+airline_1nf %>%
+  group_by(FlightDate) %>%
+  summarize(n_airlines = n_distinct(DistanceGroup)) %>%
+  filter(n_airlines > 1)
+
+# Check dependency on CRSDepTime
+airline_1nf %>%
+  group_by(CRSDepTime) %>%
+  summarize(n_airlines = n_distinct(DistanceGroup)) %>%
+  filter(n_airlines > 1)
+```
+```{r}
+composite_parts <- list(
+  c("FlightDate", "CRSDepTime"),
+  c("FlightDate", "Tail_Number"),
+  c("CRSDepTime", "Tail_Number")
+)
+
+for (cols in composite_parts) {
+  cat("\nChecking: ", paste(cols, collapse = " + "), "\n")
+  
+  result <- airline_1nf %>%
+    group_by(across(all_of(cols))) %>%
+    summarize(n_airlines = n_distinct(Reporting_Airline), .groups = "drop") %>%
+    filter(n_airlines > 1)
+  
+  print(result)
+}
+```
+
+```{r}
+airline_1nf %>%
+  group_by(Reporting_Airline) %>%
+  summarize(n_dot_ids = n_distinct(DOT_ID_Reporting_Airline)) %>%
+  filter(n_dot_ids > 1)
+```
+
+```{r}
+airline_1nf %>%
+  group_by(FlightDate, Tail_Number, CRSDepTime) %>%
+  summarize(n_year = n_distinct(Year)) %>%
+  filter(n_year > 1)
+```
+
+```{r}
+# The composite key.
+airline_1nf %>% 
+  count(FlightDate, Tail_Number, CRSDepTime) %>% 
+  filter(n>1)
+```
+
+```{r}
+
+# Check for Reporting_Airline to DOT_ID_Reporting_Airline dependency violations
+violating_rows <- airline_1nf %>%
+  group_by(Reporting_Airline) %>%
+  filter(n_distinct(DOT_ID_Reporting_Airline) > 1)
+
+# View violating rows
+violating_rows
+```
+
+```{r}
+transitive_check_2 <- airline_1nf %>%
+  group_by(Reporting_Airline) %>%
+  summarise(IATA_code_check = n_distinct(IATA_CODE_Reporting_Airline)) %>%
+  filter(IATA_code_check > 1)
+
+# View the result
+transitive_check_2
+
+airline_1nf %>%
+  filter(Reporting_Airline == "XE")
+```
+
+```{r}
+transitive_check <- airline_1nf %>%
+  group_by(Reporting_Airline) %>%
+  summarise(check = n_distinct(Flight_Number_Reporting_Airline)) %>%
+  filter(check > 1)
+
+# View potential transitive dependencies
+transitive_check
+
+```
+```{r}
+airline_1nf 
+
+airline_1nf %>%
+  select(Tail_Number, Reporting_Airline, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  filter(Tail_Number )
+
+airline_1nf %>%
+  select(Tail_Number, Reporting_Airline, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  group_by(IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline, Tail_Number) %>%
+  summarise(count = n()) %>%
+  filter(count > 1)
+
+
+
+# Check if there is one DOT_ID for each IATA_CODE
+airline_1nf %>%
+  group_by(IATA_CODE_Reporting_Airline) %>%
+  summarise(unique_dot_ids = n_distinct(DOT_ID_Reporting_Airline)) %>%
+  filter(unique_dot_ids > 1)
+
+airline_1nf %>%
+  group_by(DOT_ID_Reporting_Airline) %>%
+  summarise(unique_iata_codes = n_distinct(IATA_CODE_Reporting_Airline)) %>%
+  filter(unique_iata_codes > 1)
+
+airline_1nf[["IATA_CODE_Reporting_Airline"]]
+
+airline_1nf %>%
+  filter(Tail_Number == "N946AT" & IATA_CODE_Reporting_Airline == "FL")
+```
+```{r}
+# Check if Tail_Number combined with each of the other columns creates a unique key
+airline_1nf %>%
+  select(Tail_Number, Reporting_Airline, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  group_by(Tail_Number, Reporting_Airline) %>%
+  summarise(unique_rows = n_distinct(Reporting_Airline)) %>%
+  filter(unique_rows > 1) 
+
+# Check Tail_Number + IATA_CODE_Reporting_Airline
+airline_1nf %>%
+  select(Tail_Number, Reporting_Airline, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  group_by(Tail_Number, IATA_CODE_Reporting_Airline) %>%
+  summarise(unique_rows = n_distinct(IATA_CODE_Reporting_Airline)) %>%
+  filter(unique_rows > 1)
+
+# Check Tail_Number + DOT_ID_Reporting_Airline
+airline_1nf %>%
+  select(Tail_Number, Reporting_Airline, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  group_by(Tail_Number, DOT_ID_Reporting_Airline) %>%
+  summarise(unique_rows = n_distinct(DOT_ID_Reporting_Airline)) %>%
+  filter(unique_rows > 1)
+```
+```{r}
+# Check if the combination of Tail_Number and IATA_CODE_Reporting_Airline uniquely identifies every row
+key_check <- airline_1nf %>%
+  select(Tail_Number, IATA_CODE_Reporting_Airline, Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  distinct() %>%
+  group_by(Tail_Number, IATA_CODE_Reporting_Airline) %>%
+  summarise(
+    reporting_airlines_count = n_distinct(Reporting_Airline),
+    dot_ids_count = n_distinct(DOT_ID_Reporting_Airline)
+  ) %>%
+  filter(reporting_airlines_count > 1 | dot_ids_count > 1)
+
+# If there's no output, the combination of Tail_Number and IATA_CODE_Reporting_Airline is a valid key
+key_check
+```
+
+
+```{r}
+airline_1nf %>%
+  select(Tail_Number, IATA_CODE_Reporting_Airline, Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  filter(IATA_CODE_Reporting_Airline == "RU")
+```
+```{r}
+airline_1nf %>%
+  select(Tail_Number, IATA_CODE_Reporting_Airline, Reporting_Airline, DOT_ID_Reporting_Airline) 
+```
+```{r}
+# Check if IATA_CODE uniquely determines DOT_ID
+duplicate_check_iata_dot <- airline_1nf %>%
+  group_by(IATA_CODE_Reporting_Airline) %>%
+  summarise(unique_dot_ids = n_distinct(DOT_ID_Reporting_Airline)) %>%
+  filter(unique_dot_ids > 1)
+
+# Check if DOT_ID uniquely determines IATA_CODE
+duplicate_check_dot_iata <- airline_1nf %>%
+  group_by(DOT_ID_Reporting_Airline) %>%
+  summarise(unique_iata_codes = n_distinct(IATA_CODE_Reporting_Airline)) %>%
+  filter(unique_iata_codes > 1)
+
+# Results
+if (nrow(duplicate_check_iata_dot) > 0) {
+  print("There are duplicates in IATA_CODE, meaning IATA_CODE doesn't uniquely determine the DOT_ID.")
+} else {
+  print("Each IATA_CODE uniquely determines the DOT_ID.")
+}
+
+if (nrow(duplicate_check_dot_iata) > 0) {
+  print("There are duplicates in DOT_ID, meaning DOT_ID doesn't uniquely determine the IATA_CODE.")
+} else {
+  print("Each DOT_ID uniquely determines the IATA_CODE.")
+}
+```
+```{r}
+# Check for duplicates in the pairings for DOT_ID_Reporting_Airline
+duplicate_check_dot <- airline_1nf %>%
+  group_by(DOT_ID_Reporting_Airline) %>%
+  summarise(unique_reporting_airlines = n_distinct(Reporting_Airline)) %>%
+  filter(unique_reporting_airlines > 1)
+
+# If there are any duplicates, it means knowing the DOT ID doesn't guarantee the Reporting Airline
+if (nrow(duplicate_check_dot) > 0) {
+  print("There are duplicates for DOT_ID, meaning DOT_ID doesn't uniquely determine the Reporting Airline.")
+} else {
+  print("Each DOT_ID uniquely determines the Reporting Airline.")
+}
+```
+```{r}
+# Check for duplicates in the pairings
+duplicate_check <- airline_1nf %>%
+  group_by(IATA_CODE_Reporting_Airline) %>%
+  summarise(unique_reporting_airlines = n_distinct(Reporting_Airline)) %>%
+  filter(unique_reporting_airlines > 1)
+
+# If there are any duplicates, it means knowing the IATA code doesn't guarantee the Reporting Airline
+if (nrow(duplicate_check) > 0) {
+  print("There are duplicates, meaning IATA code doesn't uniquely determine the Reporting Airline.")
+} else {
+  print("Each IATA code uniquely determines the Reporting Airline.")
+}
+```
+
+```{r}
+# Check if IATA_CODE uniquely determines Tail_Number
+duplicate_check_iata_tail <- airline_1nf %>%
+  group_by(IATA_CODE_Reporting_Airline) %>%
+  summarise(unique_tail_numbers = n_distinct(Tail_Number)) %>%
+  filter(unique_tail_numbers > 1)
+
+# Check if Tail_Number uniquely determines IATA_CODE
+duplicate_check_tail_iata <- airline_1nf %>%
+  group_by(Tail_Number) %>%
+  summarise(unique_iata_codes = n_distinct(IATA_CODE_Reporting_Airline)) %>%
+  filter(unique_iata_codes > 1)
+
+# Check if DOT_ID uniquely determines Tail_Number
+duplicate_check_dot_tail <- airline_1nf %>%
+  group_by(DOT_ID_Reporting_Airline) %>%
+  summarise(unique_tail_numbers = n_distinct(Tail_Number)) %>%
+  filter(unique_tail_numbers > 1)
+
+# Check if Tail_Number uniquely determines DOT_ID
+duplicate_check_tail_dot <- airline_1nf %>%
+  group_by(Tail_Number) %>%
+  summarise(unique_dot_ids = n_distinct(DOT_ID_Reporting_Airline)) %>%
+  filter(unique_dot_ids > 1)
+
+# Results
+if (nrow(duplicate_check_iata_tail) > 0) {
+  print("There are duplicates in IATA_CODE, meaning IATA_CODE doesn't uniquely determine the Tail_Number.")
+} else {
+  print("Each IATA_CODE uniquely determines the Tail_Number.")
+}
+
+if (nrow(duplicate_check_tail_iata) > 0) {
+  print("There are duplicates in Tail_Number, meaning Tail_Number doesn't uniquely determine the IATA_CODE.")
+} else {
+  print("Each Tail_Number uniquely determines the IATA_CODE.")
+}
+
+if (nrow(duplicate_check_dot_tail) > 0) {
+  print("There are duplicates in DOT_ID, meaning DOT_ID doesn't uniquely determine the Tail_Number.")
+} else {
+  print("Each DOT_ID uniquely determines the Tail_Number.")
+}
+
+if (nrow(duplicate_check_tail_dot) > 0) {
+  print("There are duplicates in Tail_Number, meaning Tail_Number doesn't uniquely determine the DOT_ID.")
+} else {
+  print("Each Tail_Number uniquely determines the DOT_ID.")
+}
+
+```
+
+```{r}
+# Check if each Tail_Number maps to a unique Reporting_Airline
+duplicate_check_tail_reporting <- airline_1nf %>%
+  group_by(Tail_Number) %>%
+  summarise(unique_reporting_airlines = n_distinct(Reporting_Airline)) %>%
+  filter(unique_reporting_airlines > 1)
+
+# Results
+if (nrow(duplicate_check_tail_reporting) > 0) {
+  print("There are duplicates in Tail_Number, meaning Tail_Number doesn't uniquely determine the Reporting_Airline.")
+} else {
+  print("Each Tail_Number uniquely determines the Reporting_Airline.")
+}
+```
+
+```{r}
+airline_1nf %>%
+  select(Reporting_Airline, Tail_Number, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) 
+```
+
+```{r}
+airline_1nf %>%
+  select(Reporting_Airline, Tail_Number, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  filter(IATA_CODE_Reporting_Airline == "XE")
+```
+```{r}
+airline_1nf  %>% 
+  select(Reporting_Airline, Tail_Number, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline)
+```
+
+
+```{r}
+airline_1nf  %>% 
+  select(Reporting_Airline, Tail_Number, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  filter(IATA_CODE_Reporting_Airline == "XE")
+```
+
+```{r}
+library(tidyverse)
+
+cols <- c("Reporting_Airline", "Tail_Number", "IATA_CODE_Reporting_Airline", "DOT_ID_Reporting_Airline")
+
+results <- list()
+
+for (i in 1:length(cols)) {
+  combos <- combn(cols, i, simplify = FALSE)
+  
+  for (combo in combos) {
+    combo_name <- paste(combo, collapse = " + ")
+    n_unique <- airline_1nf %>% 
+      select(all_of(combo)) %>% 
+      distinct() %>% 
+      nrow()
+    
+    total <- nrow(airline_1nf)
+    
+    results[[combo_name]] <- tibble(
+      columns = combo_name,
+      unique_rows = n_unique,
+      total_rows = total,
+      is_unique = n_unique == total,
+      pct_unique = round(100 * n_unique / total, 2)
+    )
+  }
+}
+
+# Combine results into one tibble
+key_results <- bind_rows(results)
+
+# Show top combos
+key_results %>% arrange(desc(pct_unique))
+
+```
+
+```{r}
+airline_1nf %>%
+  group_by(Tail_Number, DOT_ID_Reporting_Airline) %>%
+  summarize(n_dot_ids = n_distinct(Reporting_Airline)) %>%
+  filter(n_dot_ids > 1)
+```
+```{r}
+airline_1nf  %>% 
+  select(Reporting_Airline, Tail_Number, IATA_CODE_Reporting_Airline, DOT_ID_Reporting_Airline) %>%
+  filter(DOT_ID_Reporting_Airline == 20374)
+```
+

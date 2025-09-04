@@ -1,0 +1,140 @@
+---
+title: "Airline_Preprocessing"
+author: "Clara Smith"
+date: "2025-05-01"
+output: html_document
+---
+
+```{r}
+# Import necessary libraries
+library(tidyverse)
+```
+
+
+
+```{r}
+# Import the 2 million airline dataset
+# https://developer.ibm.com/exchanges/data/all/airline/#dataset-metadata2
+df <- read_csv("/Users/clarasmith/Documents/Spring 2025/Data Management and Database/Datasets/airline_2m.csv")
+glimpse(df)
+```
+
+```{r}
+# Filter for years that are above 2000: 2001 to 2020
+df_2000 <- df %>%
+  filter(Year > 2000)
+
+# Write if desired.
+# write.csv(df_2000,"~/Downloads/airline_1_million.csv", row.names = FALSE)
+```
+
+```{r}
+# Print the distribution of na values in dataset
+# As you can see, the dataset is very complete. Most columns that are checked are binary indicator variables
+# That are not NA if they are 'diverted' in some sequence of flights.
+# Theoretically these could be feature engineered to give more flight data, but we have 109 columns.
+# I took the lazy route-- I got rid of everything with a NA value.
+na_counts <- colSums(is.na(df_2000))
+print(na_counts)
+```
+
+```{r}
+# Filter for columns such that 90% of the data within is complete.
+clean_data <- df_2000[, colMeans(!is.na(df_2000)) >= 0.9]
+print(clean_data)
+```
+
+```{r}
+# I wanted to be extra robust, so I made a complete_case version of the dataframe.
+complete_case_data <- clean_data %>%
+  filter(complete.cases(.))
+
+# Verify that there are no NA rows in the resulting dataset
+anyNA(complete_case_data) # Returns FALSE = We're good to go. 
+```
+
+```{r}
+# Remove the binary 'Flights' column. I didn't realize this was kept until someone alerted me. 
+# Again, it could be used in the database. But I wanted to make the normalization a little less painful.
+complete_case_data_no_flights <- subset(complete_case_data, select = -c(Flights))
+complete_case_data_no_flights
+```
+```{r}
+# Very lazy rename.
+df <- complete_case_data_no_flights
+```
+
+```{r}
+# Reorder the dataframe such that rows are listed in chronological order.
+df <- df[order(df$FlightDate, df$CRSDepTime), ]
+
+# Make FlightID, in the most lazy way possible.
+df$FlightID <- seq_len(nrow(df))
+
+# Rename some columns that have underscores for consistency.
+df <- df %>%
+  rename(
+    TailNumber = Tail_Number,
+    FlightNumberReportingAirline = Flight_Number_Reporting_Airline,
+    IATACodeReportingAirline = IATA_CODE_Reporting_Airline, 
+    DOTIDReportingAirline = DOT_ID_Reporting_Airline,
+    ReportingAirline = Reporting_Airline
+  )
+
+# Fiter out the derived columns from FlightDate
+df <- df %>%
+  select(-Year, -Quarter, -Month, -DayofMonth, -DayOfWeek) 
+
+# Filter out state abbreviations using gsub().
+# It's not scary. , = comma, \\s = space, [A-Z]{2} = 2 upper case letters, $ = string end
+df$OriginCityName <- gsub(",\\s[A-Z]{2}$", "", df$OriginCityName)
+df$DestCityName <- gsub(",\\s[A-Z]{2}$", "", df$OriginCityName)
+
+# Reorder columns
+df <- df[, c("FlightID", "FlightDate", "CRSDepTime", "TailNumber", setdiff(names(df), c("FlightID", "FlightDate", "CRSDepTime", "TailNumber")))]
+
+# Print df
+# Note: I'm aware the encoding on TailNumber is broken. For integrity purposes, I'm keeping the broken 
+# encoding because that's what unfortunately made it to the final project.
+# Obviously if I were to redo this, the encoding would be read properly. I take blame.
+df # 50 columns, 1.2 million rows. 
+```
+
+```{r}
+# Write if so desired
+# Replace with your local setwd() path.
+write.csv(df, "~/Documents/Spring 2025/Data Management and Database/Datasets/airline_1m.csv", row.names = FALSE)
+
+# First 30 rows
+write.csv(head(df,30), "~/Documents/Spring 2025/Data Management and Database/Datasets/airline_1m_first_thirty.csv", row.names = FALSE)
+
+# First 150,000
+write.csv(head(df,150000), "~/Documents/Spring 2025/Data Management and Database/Datasets/airline_1m_first_one_hundred_fifty_thousand.csv", row.names = FALSE)
+```
+
+```{r}
+# I used this link to try to find primary keys and dependencies for 3NF.
+# https://michaeltopper1.github.io/data-wrangling-econ-book/relational-data.html#finding-primary-keys-harder
+
+# Does CRSDepTime uniquely identify the data?
+# No, because it returns things.
+df %>% 
+  count(CRSDepTime) %>% 
+  filter(n > 1)
+
+# Does FlightID?
+# Yes, because the resulting tibble is empty.
+df %>% 
+  count(FlightID) %>% 
+  filter(n > 1)
+
+# Unfortunately, this was my methodology.
+```
+
+```{r}
+# To explicitly verify that this composite key is THE most condensed candidate key, and that I am not crazy.
+df %>% 
+  count(FlightDate, CRSDepTime, TailNumber) %>% 
+  filter(n > 1) # BOOM
+```
+
